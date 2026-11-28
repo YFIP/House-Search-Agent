@@ -203,6 +203,29 @@ async function main() {
     allSourceStatus.push({ source: 'Orpi', found: 0, error: 'Isolated job artifact not found' });
   }
 
+  // NEW (2026-11-27) — Orpi petite couronne (93/94), own isolated job
+  // (see scrape-single-orpi-couronne.js). Optional, same as Orpi above.
+  const orpiCouronneFilename = searchType === 'sale' ? 'output-orpi-couronne-sale.json' : 'output-orpi-couronne.json';
+  const orpiCouronnePath = path.join(artifactsDir, orpiCouronneFilename);
+  const orpiCouronneResult = fs.existsSync(orpiCouronnePath) ? loadJson(orpiCouronnePath) : null;
+  console.log(`Orpi couronne result file: ${orpiCouronneResult ? orpiCouronneFilename : '(not found)'}`);
+  if (orpiCouronneResult) {
+    if (orpiCouronneResult.error) {
+      allSourceStatus.push({ source: 'Orpi (petite couronne)', found: 0, error: orpiCouronneResult.error });
+    } else {
+      let added = 0;
+      for (const listing of orpiCouronneResult.listings) {
+        if (seenUrls.has(listing.url)) continue;
+        seenUrls.add(listing.url);
+        allListings.push(listing);
+        added++;
+      }
+      allSourceStatus.push({ source: 'Orpi (petite couronne)', found: added, error: null });
+    }
+  } else {
+    allSourceStatus.push({ source: 'Orpi (petite couronne)', found: 0, error: 'Isolated job artifact not found' });
+  }
+
   // NEW — Belles Demeures moved to its own isolated job (see
   // scrape-single-belles-demeures.js). Same pattern as Orpi above.
   const bellesDemeuresFilename = searchType === 'sale' ? 'output-belles-demeures-sale.json' : 'output-belles-demeures.json';

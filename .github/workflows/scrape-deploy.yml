@@ -398,6 +398,50 @@ jobs:
           path: output-orpi-sale.json
           retention-days: 1
 
+  # NEW (2026-11-27): Orpi petite couronne (93/94 towns next to Paris),
+  # isolated so it can't slow down or break the Paris Orpi jobs.
+  scrape-orpi-couronne:
+    needs: check-schedule
+    if: needs.check-schedule.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm install puppeteer
+      - name: Scrape Orpi petite couronne rent
+        run: node scrape-single-orpi-couronne.js rent
+      - name: Upload result
+        uses: actions/upload-artifact@v4
+        with:
+          name: output-orpi-couronne
+          path: output-orpi-couronne.json
+          retention-days: 1
+
+  scrape-orpi-couronne-sale:
+    needs: check-schedule
+    if: needs.check-schedule.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm install puppeteer
+      - name: Scrape Orpi petite couronne sale
+        run: node scrape-single-orpi-couronne.js sale
+      - name: Upload sale result
+        uses: actions/upload-artifact@v4
+        with:
+          name: output-orpi-couronne-sale
+          path: output-orpi-couronne-sale.json
+          retention-days: 1
+
   # NEW (2026-09-05): Belles Demeures — confirmed live 238 listings in
   # just the 16th arrondissement alone, so likely thousands across all
   # 20 — same order of magnitude that made SeLoger's removal necessary
@@ -510,7 +554,7 @@ jobs:
   # finish (or fail) before assembling the final output — same as every
   # other isolated source below.
   merge-and-commit:
-    needs: [check-schedule, scrape-main, scrape-main-sale, scrape-barnes, scrape-barnes-sale, scrape-orpi, scrape-orpi-sale, scrape-belles-demeures, scrape-belles-demeures-sale, scrape-parisrental-page, scrape-parisrental-sale, scrape-danielfeau, scrape-danielfeau-sale, scrape-eiffel-housing, scrape-eiffel-housing-sale, scrape-junot, scrape-junot-sale, scrape-new-agencies, scrape-new-agencies-sale]
+    needs: [check-schedule, scrape-main, scrape-main-sale, scrape-barnes, scrape-barnes-sale, scrape-orpi, scrape-orpi-sale, scrape-orpi-couronne, scrape-orpi-couronne-sale, scrape-belles-demeures, scrape-belles-demeures-sale, scrape-parisrental-page, scrape-parisrental-sale, scrape-danielfeau, scrape-danielfeau-sale, scrape-eiffel-housing, scrape-eiffel-housing-sale, scrape-junot, scrape-junot-sale, scrape-new-agencies, scrape-new-agencies-sale]
     if: needs.check-schedule.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8

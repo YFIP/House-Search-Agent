@@ -37,12 +37,63 @@ const SUBURB_ALIASES = [
   { canonical: 'Chatou', aliases: ['chatou'] },
   { canonical: 'Croissy-sur-Seine', aliases: ['croissy-sur-seine', 'croissy sur seine'] },
   { canonical: 'La Celle-Saint-Cloud', aliases: ['la celle-saint-cloud', 'la celle saint cloud'] },
+  // ---- Petite couronne, 93 (Seine-Saint-Denis) and 94 (Val-de-Marne) --
+  // NEW (2026-11-27): towns bordering Paris to the north, east and south,
+  // requested by Seville. Two extra safeguards on these entries:
+  //   - postal: matched first, before any name. 93xxx/94xxx codes are
+  //     unambiguous, while names often aren't.
+  //   - streetGuard: many of these names are ALSO Paris street names
+  //     ("rue de Charenton" 12e, "avenue de Saint-Ouen" 17e, "rue de
+  //     Montreuil" 11e, "Porte de Bagnolet" 20e, "cours de Vincennes"...).
+  //     A name only counts if it isn't directly preceded by rue/avenue/
+  //     porte/bois/etc. Order matters: Saint-Maurice is listed before
+  //     Saint-Maur-des-Fossés because "saint-maur" is inside "saint-maurice".
+  { canonical: "Saint-Ouen-sur-Seine", aliases: ['saint-ouen-sur-seine', 'saint ouen sur seine', 'saint-ouen', 'saint ouen', 'st-ouen', 'st ouen'], postal: ['93400'], streetGuard: true, couronne: true },
+  { canonical: "Saint-Denis", aliases: ['saint-denis', 'saint denis', 'st-denis', 'st denis'], postal: ['93200', '93210'], streetGuard: true, couronne: true },
+  { canonical: "Aubervilliers", aliases: ['aubervilliers'], postal: ['93300'], streetGuard: true, couronne: true },
+  { canonical: "Pantin", aliases: ['pantin'], postal: ['93500'], streetGuard: true, couronne: true },
+  { canonical: "Le Pré-Saint-Gervais", aliases: ['pré-saint-gervais', 'pre saint gervais', 'pre-saint-gervais'], postal: ['93310'], streetGuard: true, couronne: true },
+  { canonical: "Les Lilas", aliases: ['les lilas'], postal: ['93260'], streetGuard: true, couronne: true },
+  { canonical: "Romainville", aliases: ['romainville'], postal: ['93230'], streetGuard: true, couronne: true },
+  { canonical: "Bagnolet", aliases: ['bagnolet'], postal: ['93170'], streetGuard: true, couronne: true },
+  { canonical: "Montreuil", aliases: ['montreuil-sous-bois', 'montreuil'], postal: ['93100'], streetGuard: true, couronne: true },
+  { canonical: "Saint-Mandé", aliases: ['saint-mandé', 'saint mande', 'st-mande', 'st mande'], postal: ['94160'], streetGuard: true, couronne: true },
+  { canonical: "Vincennes", aliases: ['vincennes'], postal: ['94300'], streetGuard: true, couronne: true },
+  { canonical: "Fontenay-sous-Bois", aliases: ['fontenay-sous-bois', 'fontenay sous bois'], postal: ['94120'], streetGuard: true, couronne: true },
+  { canonical: "Nogent-sur-Marne", aliases: ['nogent-sur-marne', 'nogent sur marne'], postal: ['94130'], streetGuard: true, couronne: true },
+  { canonical: "Joinville-le-Pont", aliases: ['joinville-le-pont', 'joinville le pont'], postal: ['94340'], streetGuard: true, couronne: true },
+  { canonical: "Saint-Maurice", aliases: ['saint-maurice', 'saint maurice'], postal: ['94410'], streetGuard: true, couronne: true },
+  { canonical: "Saint-Maur-des-Fossés", aliases: ['saint-maur-des-fossés', 'saint maur des fosses', 'saint-maur', 'saint maur', 'st-maur', 'st maur'], postal: ['94100', '94210'], streetGuard: true, couronne: true },
+  { canonical: "Charenton-le-Pont", aliases: ['charenton-le-pont', 'charenton le pont', 'charenton'], postal: ['94220'], streetGuard: true, couronne: true },
+  { canonical: "Maisons-Alfort", aliases: ['maisons-alfort', 'maisons alfort'], postal: ['94700'], streetGuard: true, couronne: true },
+  { canonical: "Alfortville", aliases: ['alfortville'], postal: ['94140'], streetGuard: true, couronne: true },
+  { canonical: "Ivry-sur-Seine", aliases: ['ivry-sur-seine', 'ivry sur seine'], postal: ['94200'], streetGuard: true, couronne: true },
+  { canonical: "Vitry-sur-Seine", aliases: ['vitry-sur-seine', 'vitry sur seine'], postal: ['94400'], streetGuard: true, couronne: true },
+  { canonical: "Le Kremlin-Bicêtre", aliases: ['kremlin-bicêtre', 'kremlin bicetre', 'kremlin-bicetre', 'le kremlin'], postal: ['94270'], streetGuard: true, couronne: true },
+  { canonical: "Gentilly", aliases: ['gentilly'], postal: ['94250'], streetGuard: true, couronne: true },
+  { canonical: "Arcueil", aliases: ['arcueil'], postal: ['94110'], streetGuard: true, couronne: true },
+  { canonical: "Cachan", aliases: ['cachan'], postal: ['94230'], streetGuard: true, couronne: true },
+  { canonical: "Villejuif", aliases: ['villejuif'], postal: ['94800'], streetGuard: true, couronne: true },
 ];
 
 // Strips accents so "Vésinet" and "Vesinet" compare equal — French place
 // names get written both ways depending on the source's own conventions.
 function stripAccents(s) {
   return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+// True when EVERY occurrence of `alias` in `lower` is part of a street,
+// gate or park name ("rue de montreuil", "porte de bagnolet", "bois de
+// vincennes") rather than the town itself. Used for streetGuard entries.
+const STREET_PREFIX = /(?:rue|avenue|av\.?|bd|boulevard|cours|porte|faubourg|fbg|place|quai|chaussee|villa|passage|impasse|square|allee|route|bois|cite|hameau|sentier)\s+(?:de\s+la\s+|de\s+l'|de\s+|d'|d\s|des\s+|du\s+)?$/;
+function onlyAsStreetName(lower, alias) {
+  let idx = lower.indexOf(alias);
+  while (idx !== -1) {
+    const before = lower.slice(Math.max(0, idx - 30), idx);
+    if (!STREET_PREFIX.test(before)) return false; // a genuine town mention
+    idx = lower.indexOf(alias, idx + 1);
+  }
+  return true;
 }
 
 function normalizeArea(rawAddress) {
@@ -90,11 +141,22 @@ function normalizeArea(rawAddress) {
   }
 
   // ---- Known suburb towns --------------------------------------------
+  // Postal codes first (only entries that list them — the petite
+  // couronne towns), since a 93xxx/94xxx code is unambiguous.
   for (const entry of SUBURB_ALIASES) {
-    for (const alias of entry.aliases) {
-      if (lower.includes(stripAccents(alias))) {
+    if (!entry.postal) continue;
+    for (const code of entry.postal) {
+      if (new RegExp('(^|\\D)' + code + '(\\D|$)').test(text)) {
         return { area: entry.canonical, kind: 'suburb' };
       }
+    }
+  }
+  for (const entry of SUBURB_ALIASES) {
+    for (const alias of entry.aliases) {
+      const a = stripAccents(alias);
+      if (!lower.includes(a)) continue;
+      if (entry.streetGuard && onlyAsStreetName(lower, a)) continue;
+      return { area: entry.canonical, kind: 'suburb' };
     }
   }
 
