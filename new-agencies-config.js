@@ -43,7 +43,10 @@ const NEW_AGENCIES = [
   // ---- From Analea --------------------------------------------------------
   { source: 'Marel Immobilier', baseUrl: 'https://www.marelimmobilier.fr/en/' },
   { source: 'Franck Ross Immo', baseUrl: 'https://www.franckrossimmo.com' },
-  { source: 'Meilleurs Biens',  baseUrl: 'https://meilleursbiens.com' },
+  // France-wide network: the default /louer page was ~90% outside Paris
+  // (e.g. Seugy, 95), shown as "À louer" with no area. Fixed 2026-12-04:
+  // use its Paris search (city=75056 is Paris's INSEE code).
+  { source: 'Meilleurs Biens',  baseUrl: 'https://meilleursbiens.com', rentUrl: 'https://meilleursbiens.com/louer?city=75056', saleUrl: 'https://meilleursbiens.com/acheter?city=75056' },
   { source: 'Affinity Home',    baseUrl: 'https://affinity-home.com/en/' },
   { source: 'Léon Immobilier',  baseUrl: 'https://leonimmobilier.fr/' },
 ];

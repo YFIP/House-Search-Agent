@@ -647,8 +647,8 @@
       <label>Amenities</label>
       <div class="toggle-group">
         <button class="toggle-btn" data-filter="elevator">Elevator</button>
-        <button class="toggle-btn" data-filter="furnished">Furnished</button>
-        <button class="toggle-btn" data-filter="unfurnished" title="Unfurnished or not stated — only hides listings that say they are furnished">Unfurnished</button>
+        <button class="toggle-btn" data-filter="furnished" title="Only listings that officially say they are furnished">Meublé</button>
+        <button class="toggle-btn" data-filter="unfurnished" title="Unfurnished, or furnishing not stated — hides only listings that say they are furnished">Non mentionné &amp; non meublé</button>
         <button class="toggle-btn" data-filter="balcony">Balcony</button>
       </div>
     </div>
@@ -937,7 +937,25 @@
       n === 0 ? 'All agencies' : n === 1 ? [...state.filters.sources][0] : `${n} agencies selected`;
   }
 
+  // NEW (2026-12-04): hide things that aren't homes — parking spaces,
+  // garages, boxes, cellars, shops — and prices too low to be a real flat (a
+  // €50 "rental" is a parking spot). Seville's search sorted by price was
+  // topped by these. "On request" listings are kept.
+  const NOT_A_HOME = /\b(parking|garage|box|stationnement|cave|cellier)\b/i;
+  function isRealHome(l) {
+    const text = `${l.address || ''} ${l.url || ''}`;
+    const tiny = l.sqm == null || l.sqm < 18;
+    if (NOT_A_HOME.test(text) && tiny && !l.bedrooms) return false;
+    if (/local(?:-|\s)commercial|locaux(?:-|\s)commerciaux|fonds(?:-|\s)de(?:-|\s)commerce|murs(?:-|\s)commerciaux|local(?:-|\s)professionnel/i.test(text)) return false;
+    if (/parking|garage|box-|-box|stationnement/i.test(l.url || '')) return false;
+    if (!l.priceOnRequest && l.price) {
+      if (state.listingType === 'sale' ? l.price < 30000 : l.price < 300) return false;
+    }
+    return true;
+  }
+
   function matchesFilters(listing) {
+    if (!isRealHome(listing)) return false;
     const f = state.filters;
     if (f.areas.size > 0) {
       const listingArea = (listing.normalizedArea && listing.normalizedArea.area) || '';
@@ -976,11 +994,27 @@
       } else {
         av = a[key]; bv = b[key];
       }
+      // "On request" and missing prices always go to the bottom, whichever
+      // way you sort (they used to come first when sorting cheapest-first).
+      if (key === 'price') {
+        if (a.priceOnRequest || !a.price) av = null;
+        if (b.priceOnRequest || !b.price) bv = null;
+      }
       if (av == null) av = dir === 'asc' ? Infinity : -Infinity;
       if (bv == null) bv = dir === 'asc' ? Infinity : -Infinity;
       if (typeof av === 'string') return av.localeCompare(bv) * mult;
       return (av - bv) * mult;
     });
+  }
+
+  // Only show an area we actually recognised (a Paris arrondissement or a
+  // known town). Unrecognised text like "À louer" or "PARKING SOUS-SOL…"
+  // shows as "—", with the raw text in a tooltip.
+  function areaLabel(l) {
+    const a = l.normalizedArea;
+    if (a && (a.kind === 'paris' || a.kind === 'suburb')) return a.area;
+    const raw = (a && a.area) || l.address || '';
+    return `<span title="${String(raw).replace(/"/g, '&quot;').slice(0, 120)}">—</span>`;
   }
 
   function badgeYesNo(v) {
@@ -1032,7 +1066,7 @@
         <td>${l.bedrooms ?? '—'}</td>
         <td>${l.bathrooms ?? '—'}</td>
         <td>${l.sqm ?? '—'}</td>
-        <td>${(l.normalizedArea && l.normalizedArea.area) || '—'}</td>
+        <td>${areaLabel(l)}</td>
         <td>${badgeYesNo(l.elevator)}</td>
         <td>${badgeYesNo(l.furnished)}</td>
         <td>${badgeYesNo(l.balcony)}</td>
