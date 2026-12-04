@@ -2,8 +2,16 @@ name: Scrape and Deploy Listings
 
 on:
   schedule:
-    - cron: '13 6 * * *'   # ~2:13 AM EDT (Eastern Daylight Time, UTC-4)
-    - cron: '13 7 * * *'   # ~2:13 AM EST (Eastern Standard Time, UTC-5)
+    # 8:00 AM Paris time, all year (changed 2026-12-04, was 2:13 AM New York).
+    # GitHub cron only speaks UTC, so there is one trigger per season:
+    #   06:00 UTC = 8:00 in Paris summer time (CEST, UTC+2)
+    #   07:00 UTC = 8:00 in Paris winter time (CET,  UTC+1)
+    # check-schedule below lets the first one that lands at or after 8:00
+    # Paris time run, and skips the other. The 10:00 UTC trigger is a backup
+    # in case GitHub drops the morning one (it skips if the scrape already ran).
+    - cron: '0 6 * * *'
+    - cron: '0 7 * * *'
+    - cron: '0 10 * * *'
   workflow_dispatch:
 
 permissions:
@@ -30,13 +38,17 @@ jobs:
             echo "Manually triggered — proceeding regardless of date."
             exit 0
           fi
-          TODAY_NY=$(TZ=America/New_York date +%Y-%m-%d)
+          TODAY_PARIS=$(TZ=Europe/Paris date +%Y-%m-%d)
+          HOUR_PARIS=$(TZ=Europe/Paris date +%-H)
           LAST_RUN=$(cat .last-scrape-date 2>/dev/null || echo "none")
-          echo "Today (US Eastern date): $TODAY_NY"
+          echo "Now in Paris: $(TZ=Europe/Paris date '+%Y-%m-%d %H:%M %Z')"
           echo "Last successful scrape date: $LAST_RUN"
-          if [ "$LAST_RUN" = "$TODAY_NY" ]; then
+          if [ "$HOUR_PARIS" -lt 8 ]; then
             echo "should_run=false" >> "$GITHUB_OUTPUT"
-            echo "Already ran today — skipping (this is the other seasonal trigger, or a delayed re-delivery)."
+            echo "Before 8:00 Paris time — skipping (this is the summer-time trigger during winter)."
+          elif [ "$LAST_RUN" = "$TODAY_PARIS" ]; then
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "Already ran today — skipping (other seasonal trigger, backup trigger, or a delayed re-delivery)."
           else
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           fi
@@ -580,7 +592,7 @@ jobs:
           GOOGLE_SHEET_ID: '1maB2BiEzEK2XwC-vVHJGJuigdLGSUi9Yyh3psVWHt_I'
         run: node sync-to-google-sheets.js listings.json listings-sale.json
       - name: Record today's run date
-        run: TZ=America/New_York date +%Y-%m-%d > .last-scrape-date
+        run: TZ=Europe/Paris date +%Y-%m-%d > .last-scrape-date
       - name: Commit updated Excel files to repo
         run: |
           git config user.name "GitHub Actions"
