@@ -278,7 +278,8 @@ async function enrichWithDetails(browser, listings, opts) {
   return listings.map((listing, i) => {
     const d = details[i];
     if (!d) return listing;
-    const fromDetail = d.bodyText ? parseListing(d.bodyText) : {};
+    const bodyText = d.bodyText && opts.stripText ? d.bodyText.replace(opts.stripText, ' ') : d.bodyText;
+    const fromDetail = bodyText ? parseListing(bodyText) : {};
     return {
       ...listing,
       // Cards on some sites omit price/size/area — fill gaps from the detail page.
@@ -365,6 +366,7 @@ function createAgencyScraper(agency) {
         for (const item of raw) {
           if (seen.has(item.url)) continue;
           seen.add(item.url);
+          if (agency.stripText) item.rawText = item.rawText.replace(agency.stripText, ' ');
           const listing = parseListing(item.rawText);
           if (!looksLikeSearchType(listing, item.rawText, searchType)) { debug.droppedWrongType++; continue; }
           const d = extractDetailFeatures(item.rawText);
@@ -408,7 +410,7 @@ function createAgencyScraper(agency) {
 
       // ---- 4. Enrich from detail pages ------------------------------------
       console.log(`${tag} ${listings.length} ${searchType} listings — fetching detail pages (max ${opts.maxDetailFetches})...`);
-      const enriched = injected.skipDetails ? listings : await enrichWithDetails(browser, listings, opts);
+      const enriched = injected.skipDetails ? listings : await enrichWithDetails(browser, listings, { ...opts, stripText: agency.stripText });
 
       if (!injected.browser) await browser.close();
       console.log(`${tag} Done: ${enriched.length} ${searchType} listings`);

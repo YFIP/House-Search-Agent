@@ -24,7 +24,14 @@
 
 const NEW_AGENCIES = [
   // ---- From Anna ----------------------------------------------------------
-  { source: 'Joya',            baseUrl: 'https://www.joya.fr',           rentUrl: 'https://www.joya.fr/louer' },
+  // Joya is a France-wide network: /louer and /acheter list Nemours, Troyes,
+  // Vitry... too. Fixed 2026-12-04: use its Paris-only pages, and strip the
+  // agency's own 9e details from listing text: the "JOYA75009" reference on
+  // every listing and the "59 rue de Châteaudun, 75009 Paris" contact block
+  // on every detail page. Those were read as the property's postcode, so
+  // listings everywhere showed up as "Paris 9e". (A real 9e listing is
+  // written "Paris, 75009" — city first — so it isn't affected.)
+  { source: 'Joya',            baseUrl: 'https://www.joya.fr',           rentUrl: 'https://www.joya.fr/louer/paris', saleUrl: 'https://www.joya.fr/acheter/paris', stripText: /JOYA\d{5}|59,?\s*rue de ch[âa]teaudun|75009\s+paris/gi },
   { source: 'Freestone',       baseUrl: 'https://freestone-fr.com',      rentUrl: 'https://freestone-fr.com/annonces/', saleUrl: 'https://freestone-fr.com/annonces/' }, // one mixed page; rent/sale split by price type
   { source: 'Paris Attitude',  baseUrl: 'https://www.parisattitude.com', rentUrl: 'https://www.parisattitude.com/rent-apartment/furnished-rental/index,rentals.aspx', rentOnly: true, allFurnished: true },
   { source: 'Lodgis',          baseUrl: 'https://www.lodgis.com',        rentUrl: 'https://www.lodgis.com/fr/paris,location-meublee/', rentOnly: true, allFurnished: true },
