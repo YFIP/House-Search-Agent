@@ -586,7 +586,7 @@
     <div class="profile-row" id="profile-row">
       <button class="profile-add-btn" id="add-profile-btn">+ New profile</button>
     </div>
-    <div class="profile-hint" id="profile-hint" style="display:none">Editing filters live — <button id="update-profile-btn" style="border:none;background:none;color:var(--green);font-weight:600;cursor:pointer;text-decoration:underline;padding:0;font-size:inherit;">save current filters to this profile</button></div>
+    <div class="profile-hint" id="profile-hint" style="display:none">Changes to areas and filters are saved to this profile automatically. <button id="update-profile-btn" style="display:none"></button></div>
   </div>
 
   <div class="filter-bar">
@@ -1043,6 +1043,7 @@
   }
 
   function render() {
+    autoSaveActiveProfile();
     const filtered = sortListings(state.listings.filter(matchesFilters));
     document.getElementById('result-count').textContent = `${filtered.length} listing${filtered.length === 1 ? '' : 's'}`;
     renderMap(filtered); // the map is always visible now (it's the area selector), independent of results
@@ -1333,6 +1334,41 @@
     localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
   }
 
+  // NEW (2026-12-08): profiles used to keep only what was selected when
+  // they were created — areas picked afterwards were lost unless someone
+  // clicked a small "save" link, and the active profile was forgotten on
+  // reload. Now every filter change is saved to the active profile, and
+  // the active profile is remembered on this browser.
+  const ACTIVE_PROFILE_KEY = 'yfip_active_profile_v1';
+  function setActiveProfile(id) {
+    state.activeProfileId = id;
+    try {
+      if (id) localStorage.setItem(ACTIVE_PROFILE_KEY, id);
+      else localStorage.removeItem(ACTIVE_PROFILE_KEY);
+    } catch (e) {}
+  }
+  function autoSaveActiveProfile() {
+    if (!state.activeProfileId) return;
+    try {
+      const profiles = loadProfiles();
+      const p = profiles.find(x => x.id === state.activeProfileId);
+      if (!p) return;
+      const snap = currentFiltersSnapshot();
+      if (JSON.stringify(p.filters) === JSON.stringify(snap)) return;
+      p.filters = snap;
+      saveProfiles(profiles);
+    } catch (e) {}
+  }
+  function restoreActiveProfile() {
+    let id = null;
+    try { id = localStorage.getItem(ACTIVE_PROFILE_KEY); } catch (e) {}
+    const p = id && loadProfiles().find(x => x.id === id);
+    if (!p) { setActiveProfile(null); return; }
+    state.activeProfileId = p.id;
+    applyFilterSnapshot(p.filters);
+    document.getElementById('profile-hint').style.display = 'block';
+  }
+
   function currentFiltersSnapshot() {
     return {
       areas: [...state.filters.areas],
@@ -1342,7 +1378,12 @@
       bedrooms: state.filters.bedrooms,
       bathrooms: state.filters.bathrooms,
       minSqm: state.filters.minSqm,
-      maxSqm: state.filters.maxSqm
+      maxSqm: state.filters.maxSqm,
+      // NEW (2026-12-08): toggles are saved too (Meublé / Non mentionné…).
+      elevator: state.filters.elevator,
+      furnished: state.filters.furnished,
+      unfurnished: state.filters.unfurnished,
+      balcony: state.filters.balcony
     };
   }
 
@@ -1355,6 +1396,11 @@
     state.filters.bathrooms = snap.bathrooms ?? null;
     state.filters.minSqm = snap.minSqm ?? null;
     state.filters.maxSqm = snap.maxSqm ?? null;
+    for (const t of ['elevator', 'furnished', 'unfurnished', 'balcony']) {
+      state.filters[t] = !!snap[t];
+      const btn = document.querySelector(`.toggle-btn[data-filter="${t}"]`);
+      if (btn) btn.classList.toggle('active', state.filters[t]);
+    }
 
     // Reflect the snapshot back into the actual form controls, since
     // render() only reads from state — the inputs themselves need
@@ -1390,10 +1436,10 @@
       chip.querySelector('.profile-name-text').addEventListener('click', () => {
         if (state.activeProfileId === p.id) {
           // Clicking the already-active profile again deselects it.
-          state.activeProfileId = null;
+          setActiveProfile(null);
           document.getElementById('profile-hint').style.display = 'none';
         } else {
-          state.activeProfileId = p.id;
+          setActiveProfile(p.id);
           applyFilterSnapshot(p.filters);
           document.getElementById('profile-hint').style.display = 'block';
         }
@@ -1405,7 +1451,7 @@
         if (!confirm(`Delete profile "${p.name}"?`)) return;
         const remaining = loadProfiles().filter(x => x.id !== p.id);
         saveProfiles(remaining);
-        if (state.activeProfileId === p.id) state.activeProfileId = null;
+        if (state.activeProfileId === p.id) { setActiveProfile(null); document.getElementById('profile-hint').style.display = 'none'; }
         renderProfileChips();
       });
       row.insertBefore(chip, addBtn);
@@ -1443,7 +1489,7 @@
       const newProfile = { id: 'p' + Date.now(), name, filters: currentFiltersSnapshot() };
       profiles.push(newProfile);
       saveProfiles(profiles);
-      state.activeProfileId = newProfile.id;
+      setActiveProfile(newProfile.id);
       modal.classList.remove('open');
       renderProfileChips();
       document.getElementById('profile-hint').style.display = 'block';
@@ -1504,6 +1550,7 @@
     wireControls();
     wireTypeToggle();
     wireProfileModal();
+    restoreActiveProfile();
     renderProfileChips();
     await loadListings();
   }
