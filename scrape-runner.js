@@ -184,6 +184,12 @@ async function mapWithConcurrency(items, limit, fn) {
   return results;
 }
 
+// Barnes office/shop listings: annual rent or an Office/Commercial title.
+const NOT_HOME_RE = /€\s*[\d.,\s\u202f]+\/\s*(year|an)\b|\b(office|offices|commercial premises|retail space|shop|business premises|bureaux?|local commercial)\s+(for rent|for sale|à louer|à vendre)\b|property type\s*:?\s*(office|commercial|retail|business)/i;
+
+const YEAR_PRICE_RE = /€\s*[\d.,\s\u202f]+\/\s*(year|an)\b/i;
+const MONTH_PRICE_RE = /€\s*[\d.,\s\u202f]+\/\s*(month|mois)\b/i;
+
 async function fetchListingDetails(browser, url, attempt = 1) {
   let page;
   try {
@@ -192,15 +198,26 @@ async function fetchListingDetails(browser, url, attempt = 1) {
     await page.setDefaultNavigationTimeout(20000);
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 20000 });
 
-    const bodyText = await page.evaluate(() => {
+    const { bodyText, headline } = await page.evaluate(() => {
       const visible = document.body.innerText || '';
       const all = document.body.textContent || '';
       const spaced = all.replace(/([a-z])([A-Z])/g, '$1 $2');
-      return visible + ' ' + spaced;
+      const h1 = document.querySelector('h1');
+      return {
+        bodyText: visible + ' ' + spaced,
+        headline: (h1 ? h1.innerText : '') + ' | ' + document.title
+      };
     });
 
     await page.close();
-    return extractDetailFeatures(bodyText);
+    const features = extractDetailFeatures(bodyText);
+    // Offices / shops are listed with an ANNUAL rent ("€ 59,057 / year")
+    // and were showing up as €59k/month "apartments". Flag them here.
+    // Only trust the title/heading (menus mention "Offices" on every page),
+    // or an annual price with no monthly price anywhere on the page.
+    features.notHome = NOT_HOME_RE.test(headline) ||
+      (YEAR_PRICE_RE.test(bodyText) && !MONTH_PRICE_RE.test(bodyText));
+    return features;
   } catch (error) {
     if (page) { try { await page.close(); } catch (e) {} }
 
@@ -210,7 +227,7 @@ async function fetchListingDetails(browser, url, attempt = 1) {
     }
 
     console.log(`[Barnes] Detail fetch failed for ${url} (attempt 2, giving up): ${error.message}`);
-    return { elevator: null, balcony: null, furnished: null, bathroomsFromDetail: null, bedroomsFromDetail: null };
+    return { elevator: null, balcony: null, furnished: null, bathroomsFromDetail: null, bedroomsFromDetail: null, notHome: false };
   }
 }
 
@@ -236,8 +253,10 @@ async function enrichWithDetails(browser, listings) {
   // overwrote elevator/balcony/furnished with a failed fetch's nulls,
   // and left bathroomsFromDetail/bedroomsFromDetail stranded as unused
   // extra keys instead of merging them into bathrooms/bedrooms.
-  return listings.map((listing, i) => {
-    const d = details[i];
+  const dropped = listings.filter((l, i) => details[i].notHome).length;
+  if (dropped) console.log(`[Barnes] Dropped ${dropped} office/commercial listings (annual rent).`);
+  return listings.filter((l, i) => !details[i].notHome).map((listing) => {
+    const d = details[listings.indexOf(listing)];
     return {
       ...listing,
       elevator: mergeFeature(d.elevator, listing.elevator),
@@ -341,7 +360,13 @@ async function scrapeBarnes(searchType, options = {}) {
 
     console.log(`[${key}] Raw extracted across all arrondissements (pre-filter): ${allRaw.length}`);
 
-    const parsed = allRaw.map(item => {
+    const parsed = allRaw.filter(item => {
+      if (NOT_HOME_RE.test(item.rawText)) {
+        console.log(`[Barnes] Skipping office/commercial card: ${item.url}`);
+        return false;
+      }
+      return true;
+    }).map(item => {
       const listing = parseListing(item.rawText);
       const details = extractDetailFeatures(item.rawText);
       listing.url = item.url;

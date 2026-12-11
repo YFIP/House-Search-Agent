@@ -210,8 +210,8 @@ async function scrapeOrpi(searchType = 'rent') {
 // (Orpi listing URLs look like ...-vincennes-94300-<uuid>), so a search page
 // that silently falls back to some other area can't add wrong listings.
 const COURONNE_TOWNS = [
-  { slug: 'saint-ouen-sur-seine', postal: ['93400'] },
-  { slug: 'saint-denis', postal: ['93200', '93210'] },
+  { slug: 'saint-ouen', postal: ['93400'] },
+  { slug: 'saint-denis-seine-saint-denis', postal: ['93200', '93210'] },
   { slug: 'aubervilliers', postal: ['93300'] },
   { slug: 'pantin', postal: ['93500'] },
   { slug: 'le-pre-saint-gervais', postal: ['93310'] },
