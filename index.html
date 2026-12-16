@@ -644,6 +644,13 @@
       <input type="number" id="max-sqm" placeholder="No limit">
     </div>
     <div class="filter-field">
+      <label>Type</label>
+      <div class="toggle-group">
+        <button class="toggle-btn" data-filter="apartment" title="Apartments, studios, lofts… plus listings that don't say (almost always apartments in Paris)">Appartement &amp; non précisé</button>
+        <button class="toggle-btn" data-filter="house" title="Only listings that say they are a house (maison, villa, hôtel particulier, pavillon…)">Maison</button>
+      </div>
+    </div>
+    <div class="filter-field">
       <label>Amenities</label>
       <div class="toggle-group">
         <button class="toggle-btn" data-filter="elevator">Elevator</button>
@@ -665,6 +672,7 @@
         <th data-key="bedrooms">Bedrooms</th>
         <th data-key="bathrooms">Bathrooms</th>
         <th data-key="sqm">m²</th>
+        <th data-key="propertyType">Type</th>
         <th data-key="area">Area</th>
         <th data-key="elevator">Elevator</th>
         <th data-key="furnished">Furnished</th>
@@ -756,7 +764,7 @@
     listings: [],
     listingType: 'rent',
     activeProfileId: null,
-    filters: { areas: new Set(), sources: new Set(), minPrice: null, maxPrice: null, bedrooms: null, bathrooms: null, minSqm: null, maxSqm: null, elevator: false, furnished: false, unfurnished: false, balcony: false, search: '' },
+    filters: { areas: new Set(), sources: new Set(), minPrice: null, maxPrice: null, bedrooms: null, bathrooms: null, minSqm: null, maxSqm: null, elevator: false, furnished: false, unfurnished: false, balcony: false, apartment: false, house: false, search: '' },
     sort: { key: 'price', dir: 'asc' }
   };
 
@@ -976,6 +984,10 @@
     // are hidden.
     if (f.unfurnished && listing.furnished === true) return false;
     if (f.balcony && listing.balcony !== true) return false;
+    // NEW (2026-12-16): house vs apartment. "Maison" is strict; "Appartement"
+    // also keeps listings that don't say, like the Non meublé button does.
+    if (f.house && listing.propertyType !== 'house') return false;
+    if (f.apartment && listing.propertyType === 'house') return false;
     if (f.search) {
       const hay = ((listing.address || '') + ' ' + (listing.url || '')).toLowerCase();
       if (!hay.includes(f.search.toLowerCase())) return false;
@@ -1067,6 +1079,7 @@
         <td>${l.bedrooms ?? '—'}</td>
         <td>${l.bathrooms ?? '—'}</td>
         <td>${l.sqm ?? '—'}</td>
+        <td>${l.propertyType === 'house' ? 'Maison' : l.propertyType === 'apartment' ? 'Appartement' : '—'}</td>
         <td>${areaLabel(l)}</td>
         <td>${badgeYesNo(l.elevator)}</td>
         <td>${badgeYesNo(l.furnished)}</td>
@@ -1243,7 +1256,7 @@
         btn.classList.toggle('active', state.filters[key]);
         // Furnished and Unfurnished can't both be on — turning one on
         // switches the other off.
-        const opposite = { furnished: 'unfurnished', unfurnished: 'furnished' }[key];
+        const opposite = { furnished: 'unfurnished', unfurnished: 'furnished', apartment: 'house', house: 'apartment' }[key];
         if (opposite && state.filters[key] && state.filters[opposite]) {
           state.filters[opposite] = false;
           const other = document.querySelector(`.toggle-btn[data-filter="${opposite}"]`);
@@ -1383,7 +1396,9 @@
       elevator: state.filters.elevator,
       furnished: state.filters.furnished,
       unfurnished: state.filters.unfurnished,
-      balcony: state.filters.balcony
+      balcony: state.filters.balcony,
+      apartment: state.filters.apartment,
+      house: state.filters.house
     };
   }
 
@@ -1396,7 +1411,7 @@
     state.filters.bathrooms = snap.bathrooms ?? null;
     state.filters.minSqm = snap.minSqm ?? null;
     state.filters.maxSqm = snap.maxSqm ?? null;
-    for (const t of ['elevator', 'furnished', 'unfurnished', 'balcony']) {
+    for (const t of ['elevator', 'furnished', 'unfurnished', 'balcony', 'apartment', 'house']) {
       state.filters[t] = !!snap[t];
       const btn = document.querySelector(`.toggle-btn[data-filter="${t}"]`);
       if (btn) btn.classList.toggle('active', state.filters[t]);

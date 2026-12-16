@@ -293,6 +293,7 @@ async function enrichWithDetails(browser, listings, opts) {
       elevator: mergeFeature(d.elevator, listing.elevator),
       balcony: mergeFeature(d.balcony, listing.balcony),
       furnished: mergeFeature(d.furnished, listing.furnished),
+      propertyType: listing.propertyType || fromDetail.propertyType || null,
       bathrooms: listing.bathrooms != null ? listing.bathrooms : d.bathroomsFromDetail,
       bedrooms: listing.bedrooms != null ? listing.bedrooms : d.bedroomsFromDetail
     };

@@ -16,6 +16,23 @@ const PRICE_ON_REQUEST_PATTERNS = [
   /prix\s+sur\s+demande/i,
 ];
 
+// House vs apartment, from listing text or a URL slug. The FIRST type word in
+// the text wins: card titles start with it ("Appartement 3 pièces…",
+// "Maison à louer…"), while later mentions are often incidental.
+const HOUSE_RE = /\b(maisons?|house|houses|villas?|town\s?house|h[ôo]tel\s+particulier|pavillons?|loft-maison)\b/i;
+const APARTMENT_RE = /\b(appartements?|apartments?|appart|studios?|duplex|triplex|lofts?|flats?|penthouse|pied[\s-][àa][\s-]terre|t[1-6]|f[1-6])\b/i;
+
+function detectPropertyType(text) {
+  if (!text) return null;
+  const t = String(text);
+  const h = t.search(HOUSE_RE);
+  const a = t.search(APARTMENT_RE);
+  if (h < 0 && a < 0) return null;
+  if (h < 0) return 'apartment';
+  if (a < 0) return 'house';
+  return h < a ? 'house' : 'apartment';
+}
+
 function parseListing(rawText) {
   if (!rawText || typeof rawText !== 'string') {
     return emptyListing();
@@ -161,7 +178,8 @@ function parseListing(rawText) {
     address: address.substring(0, 200),
     matchScore,
     isExactListing: matchScore >= 75,
-    isRoomShare
+    isRoomShare,
+    propertyType: detectPropertyType(text)
   };
 }
 
@@ -178,7 +196,8 @@ function emptyListing() {
     address: '',
     matchScore: 0,
     isExactListing: false,
-    isRoomShare: false
+    isRoomShare: false,
+    propertyType: null
   };
 }
 
@@ -199,12 +218,17 @@ function extractDetailFeatures(pageText) {
 
   const balcony = /\b(balcony|balcon)\b/i.test(text);
 
+  // Furnished: agency sites often have BOTH "Location meublée" and
+  // "Location vide / non meublée" in their menus, which made every listing on
+  // a site come out the same. If the text says both, we treat it as unknown
+  // (null) so the listing card's own wording, or "Non mentionné", is used.
+  const UNFURNISHED_RE = /\bunfurnished\b|\bnon[\s-]?meubl[ée]e?s?(?![a-z])|\b(?:location|lou[ée]e?|bail|logement|appartement)\s+(?:vide|nu)\b|\bempty\s+(?:apartment|flat)\b/i;
+  const FURNISHED_RE = /(?<!un)\bfurnished\b|\bmeubl[ée]e?s?(?![a-z])/i;
+  const saysUnfurnished = UNFURNISHED_RE.test(text);
+  const saysFurnished = FURNISHED_RE.test(text.replace(new RegExp(UNFURNISHED_RE.source, 'gi'), ' '));
   let furnished = null;
-  if (/\bunfurnished\b/i.test(text) || /\bnon[\s-]?meubl[é]/i.test(text)) {
-    furnished = false;
-  } else if (/\bfurnished\b/i.test(text) || /\bmeubl[é]/i.test(text)) {
-    furnished = true;
-  }
+  if (saysUnfurnished && !saysFurnished) furnished = false;
+  else if (saysFurnished && !saysUnfurnished) furnished = true;
 
   let bathroomsFromDetail = null;
   const bathMatch = text.match(/(\d+|une?)\s*salles?\s*(?:de)?\s*(?:bain|douche|d'eau)s?/i)
@@ -245,3 +269,4 @@ function mergeFeature(preferred, fallback) {
 module.exports = parseListing;
 module.exports.extractDetailFeatures = extractDetailFeatures;
 module.exports.mergeFeature = mergeFeature;
+module.exports.detectPropertyType = detectPropertyType;

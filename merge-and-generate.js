@@ -351,7 +351,17 @@ async function main() {
   console.log(`\n✅ Wrote ${filteredListings.length} combined listings to ${filename}`);
 
   const { normalizeArea } = require('./normalize-area');
-  const listingsWithArea = filteredListings.map(l => ({ ...l, normalizedArea: normalizeArea(l.address) }));
+  const { detectPropertyType } = require('./parse-listing');
+  // House vs apartment: from the card/detail text, else from the listing URL
+  // (most agencies put "appartement" / "maison" / "apartment" in the address).
+  const typeFromUrl = (url) => detectPropertyType(decodeURIComponent(String(url || '')).replace(/[-_/.+]+/g, ' '));
+  const listingsWithArea = filteredListings.map(l => ({
+    ...l,
+    propertyType: l.propertyType || typeFromUrl(l.url) || null,
+    normalizedArea: normalizeArea(l.address)
+  }));
+  const typeCounts = listingsWithArea.reduce((c, l) => { c[l.propertyType || 'unknown'] = (c[l.propertyType || 'unknown'] || 0) + 1; return c; }, {});
+  console.log(`Property types: ${JSON.stringify(typeCounts)}`);
   const jsonFilename = searchType === 'sale' ? 'listings-sale.json' : 'listings.json';
   fs.writeFileSync(jsonFilename, JSON.stringify({
     generatedAt: new Date().toISOString(),
